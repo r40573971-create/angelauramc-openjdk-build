@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       run_id:
-        description: "Run ID of the build run (leave empty to use the latest run of build.yml)"
+        description: "Run ID of the build run (leave empty to use the latest run of Build OpenJDK 8 for Android)"
         required: false
         default: ""
       artifact:
@@ -31,12 +31,16 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.run_id }}
         run: |
           set -eu
-          echo "Recent runs of build.yml:"
-          gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --limit 5 || true
+          echo "Recent runs (all workflows):"
+          gh run list --repo "$GITHUB_REPOSITORY" --limit 10 || true
           if [ -n "$INPUT_RUN_ID" ]; then
             RUN_ID="$INPUT_RUN_ID"
           else
-            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+            RUN_ID=$(gh run list --repo "$GITHUB_REPOSITORY" --limit 100 --json databaseId,workflowName --jq '[.[] | select(.workflowName == "Build OpenJDK 8 for Android")][0].databaseId // empty')
+            if [ -z "$RUN_ID" ]; then
+              echo "Could not find a run of 'Build OpenJDK 8 for Android'. Pass run_id manually."
+              exit 1
+            fi
           fi
           echo "Using run id: $RUN_ID"
           echo "id=$RUN_ID" >> "$GITHUB_OUTPUT"
