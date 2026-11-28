@@ -31,6 +31,8 @@ jobs:
           INPUT_RUN_ID: ${{ inputs.run_id }}
         run: |
           set -eu
+          echo "Recent runs of build.yml:"
+          gh run list --repo "$GITHUB_REPOSITORY" --workflow build.yml --limit 5 || true
           if [ -n "$INPUT_RUN_ID" ]; then
             RUN_ID="$INPUT_RUN_ID"
           else
@@ -39,13 +41,33 @@ jobs:
           echo "Using run id: $RUN_ID"
           echo "id=$RUN_ID" >> "$GITHUB_OUTPUT"
 
+      - name: List artifacts of the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.run.outputs.id }}
+        run: |
+          set -eu
+          LIST=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts" --jq '.artifacts[] | [.name, ("expired=" + (.expired|tostring)), ((.size_in_bytes|tostring) + " bytes")] | join("  ")' || true)
+          echo "Artifacts of run $RUN_ID:"
+          echo "$LIST"
+          {
+            echo "### Run $RUN_ID"
+            echo
+            echo "Artifacts of this run:"
+            echo '```'
+            echo "$LIST"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Download artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ inputs.artifact }}
-          path: artifact
-          run-id: ${{ steps.run.outputs.id }}
-          github-token: ${{ github.token }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ steps.run.outputs.id }}
+          ARTIFACT: ${{ inputs.artifact }}
+        run: |
+          set -eu
+          mkdir -p artifact
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir artifact
 
       - name: Inspect
         id: inspect
